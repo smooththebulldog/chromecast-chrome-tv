@@ -1,3 +1,6 @@
-# Chrome TV 1.2.0
+# Chrome TV 1.2.1
 
-Lanceur Chrome avec PIN. Protection facultative des ouvertures directes de Chrome et des paramètres Android via le service d’accessibilité, activé manuellement. Après authentification, le menu Protection globale permet de régler les deux options. Les paramètres restent désactivés par défaut pour éviter un blocage. Aucun contenu de page ou texte saisi n’est lu; aucune permission INTERNET. Uniquement les événements de changement de fenêtre. La protection est une surcouche, pas une politique système : elle peut être contournée si le service est désactivé, si un événement est manqué ou si Android utilise un package non reconnu. Test réel sur Google TV indispensable. Compilation APK debug signé, installation propre si certificat différent.
+Lanceur Chrome pour Chromecast Google TV, avec PIN local à 4 ou 6 chiffres.
+Créer et confirmer son code au premier lancement. Trois erreurs entraînent un verrouillage de 30 secondes. Le code est stocké sous forme d'empreinte salée.
+Ce lanceur ne bloque pas les autres moyens d'ouvrir Chrome dans Android TV.
+Retour au code de la 1.1.0 : aucun service d’accessibilité, aucune protection globale des paramètres. La compilation utilise la clé permanente si configurée ; sinon APK debug. Une mise à jour nécessite le même certificat que l’application installée.

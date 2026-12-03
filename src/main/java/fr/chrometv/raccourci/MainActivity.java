@@ -21,13 +21,13 @@ import android.widget.TextView;
 import android.widget.ImageView;
 
 public final class MainActivity extends Activity {
-    private enum Mode { CREATE, CONFIRM, UNLOCK, CHANGE_AUTH, CHANGE_NEW, CHANGE_CONFIRM, PROTECT_AUTH }
+    private enum Mode { CREATE, CONFIRM, UNLOCK, CHANGE_AUTH, CHANGE_NEW, CHANGE_CONFIRM }
     private Mode mode;
     private SharedPreferences prefs;
     private String pending = "", entry = "";
     private final Handler timer = new Handler(Looper.getMainLooper());
     private TextView heading, prompt, dots, status;
-    private Button submit, change, protect;
+    private Button submit, change;
     private final Button[] keys = new Button[12];
     private boolean leaving, wasLocked;
     private final Runnable tick = new Runnable() { public void run() { refresh(); timer.postDelayed(this, 250); } };
@@ -88,7 +88,6 @@ public final class MainActivity extends Activity {
         }
         submit=button("Valider"); submit.setId(View.generateViewId()); add(body,submit,308,42,4); submit.setOnClickListener(v->validate());
         change=button("Modifier le code"); change.setId(View.generateViewId()); add(body,change,308,36,5); change.setOnClickListener(v->{entry=""; pending=""; mode=Mode.CHANGE_AUTH; status.setText(""); refresh(); keys[0].requestFocus();});
-        protect=button("Protection globale"); protect.setId(View.generateViewId()); add(body,protect,308,36,5); protect.setOnClickListener(v->{entry=""; pending=""; mode=Mode.PROTECT_AUTH; status.setText(""); refresh(); keys[0].requestFocus();});
         status=label(14,0xffffa7a7,false); add(body,status,-1,30,3);
         for(int i=0;i<12;i++) {
             if(i%3>0) keys[i].setNextFocusLeftId(keys[i-1].getId());
@@ -96,10 +95,10 @@ public final class MainActivity extends Activity {
             if(i>=3) keys[i].setNextFocusUpId(keys[i-3].getId());
             keys[i].setNextFocusDownId(i<9?keys[i+3].getId():submit.getId());
         }
-        submit.setNextFocusUpId(keys[10].getId()); change.setNextFocusUpId(submit.getId()); change.setNextFocusDownId(protect.getId()); protect.setNextFocusUpId(change.getId());
+        submit.setNextFocusUpId(keys[10].getId()); change.setNextFocusUpId(submit.getId());
     }
     private long remaining() { return PinSecurity.remaining(prefs.getLong("until",0),System.currentTimeMillis()); }
-    private boolean authMode() { return mode==Mode.UNLOCK || mode==Mode.CHANGE_AUTH || mode==Mode.PROTECT_AUTH; }
+    private boolean authMode() { return mode==Mode.UNLOCK || mode==Mode.CHANGE_AUTH; }
     private void refresh() {
         if(prompt==null) return;
         long rem=remaining(); boolean enabled=rem==0;
@@ -108,7 +107,6 @@ public final class MainActivity extends Activity {
             case CREATE: p="Créez un code de 4 ou 6 chiffres"; break;
             case CONFIRM: p="Confirmez votre code"; break;
             case CHANGE_AUTH: p="Saisissez votre ancien code"; break;
-            case PROTECT_AUTH: p="Confirmez votre PIN pour les réglages"; break;
             case CHANGE_NEW: p="Créez le nouveau code (4 ou 6 chiffres)"; break;
             case CHANGE_CONFIRM: p="Confirmez le nouveau code"; break;
             default: p="Saisissez votre code de sécurité";
@@ -117,7 +115,7 @@ public final class MainActivity extends Activity {
         StringBuilder s=new StringBuilder(); int slots=Math.max(4,entry.length());
         for(int i=0;i<slots;i++) s.append(i<entry.length()?"●":"–"); dots.setText(s);
         for(Button b:keys) b.setEnabled(enabled);
-        submit.setEnabled(enabled); change.setEnabled(enabled); change.setVisibility(mode==Mode.UNLOCK?View.VISIBLE:View.GONE); protect.setVisibility(mode==Mode.UNLOCK?View.VISIBLE:View.GONE); protect.setEnabled(enabled);
+        submit.setEnabled(enabled); change.setEnabled(enabled); change.setVisibility(mode==Mode.UNLOCK?View.VISIBLE:View.GONE);
         submit.setNextFocusDownId(mode==Mode.UNLOCK?change.getId():submit.getId());
         submit.setText(mode==Mode.UNLOCK?"Déverrouiller":"Valider");
         if(wasLocked && enabled) { status.setText(""); keys[0].requestFocus(); }
@@ -152,7 +150,6 @@ public final class MainActivity extends Activity {
             } else {
                 if(!prefs.edit().putInt("errors",0).remove("until").commit()) { finish(); return; }
                 if(mode==Mode.UNLOCK) { launchChrome(); return; }
-                if(mode==Mode.PROTECT_AUTH) { leaving=true; startActivity(new Intent(this,ProtectionActivity.class)); finish(); return; }
                 mode=Mode.CHANGE_NEW; status.setText("");
             }
         } else if(mode==Mode.CREATE || mode==Mode.CHANGE_NEW) {
@@ -169,8 +166,8 @@ public final class MainActivity extends Activity {
     }
     private void launchChrome() {
         Intent launch=new Intent(Intent.ACTION_MAIN); launch.setClassName("com.android.chrome","com.google.android.apps.chrome.Main"); launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { GuardService.grantNext("chrome"); leaving=true; startActivity(launch); finish(); }
-        catch (RuntimeException e) { GuardService.clearGrant(); leaving=false; mode=Mode.UNLOCK; entry=""; pending=""; status.setText("Impossible d'ouvrir Google Chrome."); refresh(); }
+        try { leaving=true; startActivity(launch); finish(); }
+        catch (RuntimeException e) { leaving=false; mode=Mode.UNLOCK; entry=""; pending=""; status.setText("Impossible d'ouvrir Google Chrome."); refresh(); }
     }
     @Override public boolean onKeyDown(int code, KeyEvent event) {
         if(code>=KeyEvent.KEYCODE_0 && code<=KeyEvent.KEYCODE_9) { key(Integer.toString(code-KeyEvent.KEYCODE_0)); return true; }

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -39,13 +39,12 @@ jobs:
       - name: Tests PIN
         run: |
           mkdir -p /tmp/pin-tests
-          javac -d /tmp/pin-tests src/main/java/fr/chrometv/raccourci/PinSecurity.java tests/PinSecurityTest.java src/main/java/fr/chrometv/raccourci/GuardPolicy.java tests/GuardPolicyTest.java
+          javac -d /tmp/pin-tests src/main/java/fr/chrometv/raccourci/PinSecurity.java tests/PinSecurityTest.java
           java -cp /tmp/pin-tests fr.chrometv.raccourci.PinSecurityTest
-          java -cp /tmp/pin-tests fr.chrometv.raccourci.GuardPolicyTest
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: ChromeTV-1.2.0-debug
+          name: ChromeTV-1.2.1-debug
           path: build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - name: Build signed update with permanent key
@@ -95,3 +94,25 @@ jobs:
           name: ChromeTV-signed-update
           path: build/signed-update/
           if-no-files-found: error
+      - name: Verify manifest and publish 1.2.1
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="$(find build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          if [ -f build/signed-update/ChromeTV.apk ]; then
+            APK=build/signed-update/ChromeTV.apk
+          fi
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          if grep -Ei 'BIND_ACCESSIBILITY_SERVICE|AccessibilityService|E: service' "$RUNNER_TEMP/manifest.txt"; then
+            echo "::error::Unexpected service in APK manifest"
+            exit 1
+          fi
+          cp "$APK" "$RUNNER_TEMP/ChromeTV-1.2.1.apk"
+          if ! gh release view v1.2.1 >/dev/null 2>&1; then
+            gh release create v1.2.1 "$RUNNER_TEMP/ChromeTV-1.2.1.apk" --target "$GITHUB_SHA" --title "Chrome TV 1.2.1" --prerelease --notes "Retour au lanceur 1.1.0 avec PIN local, sans service d'accessibilité ni protection globale des paramètres. Test Chromecast nécessaire. Mise à jour possible uniquement si la signature correspond à l'ancienne installation."
+          fi

@@ -2,7 +2,7 @@ plugins { id 'com.android.application' version '8.6.1' }
 android {
     namespace 'fr.chrometv.raccourci'
     compileSdk 35
-    defaultConfig { applicationId 'fr.chrometv.raccourci'; minSdk 23; targetSdk 28; versionCode 3; versionName '1.2.0' }
+    defaultConfig { applicationId 'fr.chrometv.raccourci'; minSdk 23; targetSdk 28; versionCode 4; versionName '1.2.1' }
     if (System.getenv('CHROME_TV_KEYSTORE') != null) {
         signingConfigs {
             release {
