@@ -1,0 +1,1 @@
+<resources><string name="guard_description">Détecte uniquement les changements d’application pour demander le PIN de Chrome TV. Ne lit pas les pages, ne capture pas les saisies et ne transmet aucune donnée. Protection facultative, désactivable dans les réglages.</string></resources>

@@ -39,11 +39,12 @@ jobs:
       - name: Tests PIN
         run: |
           mkdir -p /tmp/pin-tests
-          javac -d /tmp/pin-tests src/main/java/fr/chrometv/raccourci/PinSecurity.java tests/PinSecurityTest.java
+          javac -d /tmp/pin-tests src/main/java/fr/chrometv/raccourci/PinSecurity.java tests/PinSecurityTest.java src/main/java/fr/chrometv/raccourci/GuardPolicy.java tests/GuardPolicyTest.java
           java -cp /tmp/pin-tests fr.chrometv.raccourci.PinSecurityTest
+          java -cp /tmp/pin-tests fr.chrometv.raccourci.GuardPolicyTest
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: ChromeTV-1.1.0-debug
+          name: ChromeTV-1.2.0-debug
           path: build/outputs/apk/debug/*.apk
           if-no-files-found: error
