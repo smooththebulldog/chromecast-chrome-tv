@@ -20,7 +20,9 @@ jobs:
           sdk="${ANDROID_HOME:?}"
           "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           bt="$sdk/build-tools/35.0.0"
-          mkdir -p build/classes build/dex
+          mkdir -p build/classes build/dex build/test-classes
+          javac -d build/test-classes app/src/fr/shortsautonext/EndLogic.java tests/EndLogicTest.java
+          java -cp build/test-classes fr.shortsautonext.EndLogicTest
           "$bt/aapt2" compile --dir app/res -o build/res.zip
           "$bt/aapt2" link -I "$sdk/platforms/android-35/android.jar" --manifest app/AndroidManifest.xml -o build/unsigned.apk build/res.zip
           javac -source 8 -target 8 -classpath "$sdk/platforms/android-35/android.jar" -d build/classes $(find app/src -name '*.java')
@@ -28,13 +30,13 @@ jobs:
           (cd build/dex && zip -j ../unsigned.apk classes.dex)
           "$bt/zipalign" -f 4 build/unsigned.apk build/aligned.apk
           keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Shorts Auto Next Test"
-          "$bt/apksigner" sign --ks build/test.jks --ks-pass pass:android --key-pass pass:android --out Shorts-Auto-Next-0.1.1.apk build/aligned.apk
-          "$bt/apksigner" verify --verbose Shorts-Auto-Next-0.1.1.apk
+          "$bt/apksigner" sign --ks build/test.jks --ks-pass pass:android --key-pass pass:android --out Shorts-Auto-Next-0.1.2.apk build/aligned.apk
+          "$bt/apksigner" verify --verbose Shorts-Auto-Next-0.1.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Shorts-Auto-Next-0.1.1
-          path: Shorts-Auto-Next-0.1.1.apk
+          name: Shorts-Auto-Next-0.1.2
+          path: Shorts-Auto-Next-0.1.2.apk
       - name: Publish isolated prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create shorts-auto-next-v0.1.1 Shorts-Auto-Next-0.1.1.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "Shorts Auto Next 0.1.1 (prototype)" --notes "Standalone YouTube playlist player; no sensitive permissions. Not validated on hardware."
+        run: gh release create shorts-auto-next-v0.1.2 Shorts-Auto-Next-0.1.2.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "Shorts Auto Next 0.1.2 (prototype)" --notes "Long videos ignored without disarming, persistent media diagnostics, unit-tested end detection. Hardware validation pending. Fresh test signature; reinstall 0.1.0 if necessary."
