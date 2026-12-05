@@ -28,13 +28,13 @@ jobs:
           (cd build/dex && zip -j ../unsigned.apk classes.dex)
           "$bt/zipalign" -f 4 build/unsigned.apk build/aligned.apk
           keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Shorts Auto Next Test"
-          "$bt/apksigner" sign --ks build/test.jks --ks-pass pass:android --key-pass pass:android --out Shorts-Auto-Next-0.1.0.apk build/aligned.apk
-          "$bt/apksigner" verify --verbose Shorts-Auto-Next-0.1.0.apk
+          "$bt/apksigner" sign --ks build/test.jks --ks-pass pass:android --key-pass pass:android --out Shorts-Auto-Next-0.1.1.apk build/aligned.apk
+          "$bt/apksigner" verify --verbose Shorts-Auto-Next-0.1.1.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Shorts-Auto-Next-0.1.0
-          path: Shorts-Auto-Next-0.1.0.apk
+          name: Shorts-Auto-Next-0.1.1
+          path: Shorts-Auto-Next-0.1.1.apk
       - name: Publish isolated prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create shorts-auto-next-v0.1.0 Shorts-Auto-Next-0.1.0.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "Shorts Auto Next 0.1.0 (prototype)" --notes "Test APK for Chromecast, not validated on hardware. Independent of Chrome TV launcher."
+        run: gh release create shorts-auto-next-v0.1.1 Shorts-Auto-Next-0.1.1.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "Shorts Auto Next 0.1.1 (prototype)" --notes "Standalone YouTube playlist player; no sensitive permissions. Not validated on hardware."
