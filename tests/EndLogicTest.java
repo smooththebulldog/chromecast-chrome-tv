@@ -12,6 +12,12 @@ public class EndLogicTest {
   check(!EndLogic.ended(20000,19800,20000,false,true),"no progress");
   check(!EndLogic.ended(20000,19800,20000,true,false),"stale sample");
   check(!EndLogic.ended(200000,199800,200000,true,true),"long video");
-  System.out.println("10 end-detection assertions passed");
+  check(EndLogic.rawTrustworthy(19800,20000,300),"raw end without timestamp");
+  check(EndLogic.rawTrustworthy(19500,100,300),"raw loop without timestamp");
+  check(!EndLogic.rawTrustworthy(1000,1000,300),"unchanged raw sample");
+  check(!EndLogic.rawTrustworthy(19500,100,6000),"sample gap");
+  check(!EndLogic.rawTrustworthy(-1,20000,300),"initial sample");
+  check(!EndLogic.ended(20000,9000,100,true,true),"midvideo seek");
+  System.out.println("16 end-detection assertions passed");
  }
 }

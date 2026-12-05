@@ -29,14 +29,30 @@ jobs:
           "$bt/d8" --min-api 23 --lib "$sdk/platforms/android-35/android.jar" --output build/dex $(find build/classes -name '*.class')
           (cd build/dex && zip -j ../unsigned.apk classes.dex)
           "$bt/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-          keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Shorts Auto Next Test"
-          "$bt/apksigner" sign --ks build/test.jks --ks-pass pass:android --key-pass pass:android --out Shorts-Auto-Next-0.1.2.apk build/aligned.apk
-          "$bt/apksigner" verify --verbose Shorts-Auto-Next-0.1.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Shorts-Auto-Next-0.1.2
-          path: Shorts-Auto-Next-0.1.2.apk
-      - name: Publish isolated prerelease
+          name: Shorts-Auto-Next-0.1.3-unsigned
+          path: build/aligned.apk
+      - name: Sign only with original certificate if available
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create shorts-auto-next-v0.1.2 Shorts-Auto-Next-0.1.2.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "Shorts Auto Next 0.1.2 (prototype)" --notes "Long videos ignored without disarming, persistent media diagnostics, unit-tested end detection. Hardware validation pending. Fresh test signature; reinstall 0.1.0 if necessary."
+          SIGNING_KEY_B64: ${{ secrets.SHORTS_SIGNING_KEY_B64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SHORTS_SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SHORTS_SIGNING_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_KEY_B64" ]; then
+            echo "::warning::Original signing key unavailable. Unsigned build only. No update published."
+            exit 0
+          fi
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          umask 077
+          trap 'rm -f build/original.jks' EXIT
+          printf '%s' "$SIGNING_KEY_B64" | base64 -d > build/original.jks
+          gh release download shorts-auto-next-v0.1.2 --pattern Shorts-Auto-Next-0.1.2.apk --dir build
+          "$bt/apksigner" sign --ks build/original.jks --ks-key-alias test --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD --out Shorts-Auto-Next-0.1.3.apk build/aligned.apk
+          oldcert=$("$bt/apksigner" verify --print-certs build/Shorts-Auto-Next-0.1.2.apk | grep 'certificate SHA-256 digest:')
+          newcert=$("$bt/apksigner" verify --print-certs Shorts-Auto-Next-0.1.3.apk | grep 'certificate SHA-256 digest:')
+          test "$oldcert" = "$newcert"
+          gh release create shorts-auto-next-v0.1.3 Shorts-Auto-Next-0.1.3.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "Shorts Auto Next 0.1.3 (prototype)" --notes "Original signature verified. Hardware testing pending."

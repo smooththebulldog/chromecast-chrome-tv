@@ -9,7 +9,7 @@ public class SessionMonitor extends NotificationListenerService {
  final Handler h=new Handler(Looper.getMainLooper());
  SharedPreferences p; MediaSessionManager manager;
  boolean connected=false, wasArmed=false, sent=false, advanced=false;
- String item=""; long previous=-1, prevRaw=-1, prevTs=-1, lastSent=0, lastArm=0, lastDiag=0;
+ String item=""; long previous=-1, prevRaw=-1, prevTs=-1, lastSent=0, lastArm=0, lastDiag=0, lastSample=0;
  @Override public void onListenerConnected(){super.onListenerConnected();p=getSharedPreferences(MainActivity.PREF,0);manager=(MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);connected=true;h.removeCallbacks(tick);h.post(tick);}
  @Override public void onListenerDisconnected(){connected=false;h.removeCallbacks(tick);if(p!=null)p.edit().putLong("until",0).putString("status","Service déconnecté").apply();super.onListenerDisconnected();}
  @Override public void onDestroy(){connected=false;h.removeCallbacks(tick);super.onDestroy();}
@@ -17,7 +17,7 @@ public class SessionMonitor extends NotificationListenerService {
  void status(String s){if(!s.equals(p.getString("status","")))p.edit().putString("status",s).apply();}
  void event(String s){p.edit().putString("event",s).apply();}
  void diag(String s,long now,boolean force){if(force||now-lastDiag>=1000){p.edit().putString("diag",s).apply();lastDiag=now;}}
- void resetSamples(){previous=-1;prevRaw=-1;prevTs=-1;advanced=false;}
+ void resetSamples(){previous=-1;prevRaw=-1;prevTs=-1;advanced=false;lastSample=0;}
  void resetItem(){item="";sent=false;lastSent=0;resetSamples();}
  String part(MediaMetadata m,String k){String x=m.getString(k);return x==null?"":x;}
  String state(int n){switch(n){case PlaybackState.STATE_PLAYING:return "lecture";case PlaybackState.STATE_PAUSED:return "pause";case PlaybackState.STATE_BUFFERING:return "chargement";case PlaybackState.STATE_STOPPED:return "arrêt";default:return ""+n;}}
@@ -45,15 +45,17 @@ public class SessionMonitor extends NotificationListenerService {
   if(d>180000){resetSamples();status("Vidéo longue ignorée — surveillance active");return;}
   if(!EndLogic.eligible(d)||raw<0){resetSamples();status("Durée ou position non fournie — surveillance active");return;}
   if(!playing||s.getPlaybackSpeed()<=0){resetSamples();status("YouTube en pause ou chargement — surveillance active");return;}
-  if(sent){status(now-lastSent>4500?"Commande envoyée, changement non confirmé — attente d’une autre vidéo":"Commande Suivant envoyée");return;}
-  if(prevRaw>=0&&raw>prevRaw&&ts>=prevTs)advanced=true;
-  boolean end=EndLogic.ended(d,previous,pos,advanced,fresh);
+  if(sent){status(now-lastSent>4500?"Tentative terminée — attente d’une autre vidéo":"Tentative de navigation — attente confirmation");return;}
+  if(prevRaw>=0&&raw>prevRaw)advanced=true;
+  boolean rawEnd=EndLogic.ended(d,prevRaw,raw,advanced,EndLogic.rawTrustworthy(prevRaw,raw,now-lastSample));
+  boolean end=rawEnd||EndLogic.ended(d,previous,pos,advanced,fresh);
   if(end){
-    if(next){
-      c.getTransportControls().skipToNext();sent=true;lastSent=now;event("Fin ou boucle détectée ; commande Suivant envoyée");status("Commande Suivant envoyée");
-    }else{event("Fin ou boucle détectée ; commande Suivant absente");status("YouTube ne propose pas Suivant");}
-  }else if(!next){status("Lecture détectée — commande Suivant absente");}
+    String result=ShortsNavigation.advance();
+    sent=true;lastSent=now;
+    event("Fin ou boucle détectée ; "+result);
+    status(result);
+  }else if(!next){status("Lecture détectée — navigation accessibilité prévue");}
   else {status("Lecture : "+(pos/1000)+" / "+(d/1000)+" s");}
-  previous=pos;prevRaw=raw;prevTs=ts;
+  previous=pos;prevRaw=raw;prevTs=ts;lastSample=now;
  }
 }
