@@ -18,6 +18,10 @@ public class EndLogicTest {
   check(!EndLogic.rawTrustworthy(19500,100,6000),"sample gap");
   check(!EndLogic.rawTrustworthy(-1,20000,300),"initial sample");
   check(!EndLogic.ended(20000,9000,100,true,true),"midvideo seek");
-  System.out.println("16 end-detection assertions passed");
+  check(EndLogic.recentProgress(1000,9000),"recent progress boundary");
+  check(!EndLogic.recentProgress(1000,9001),"stale progress");
+  check(!EndLogic.recentProgress(0,100),"missing progress");
+  check(!EndLogic.recentProgress(1000,999),"future progress");
+  System.out.println("20 end-detection assertions passed");
  }
 }

@@ -31,55 +31,42 @@ jobs:
           "$bt/zipalign" -f 4 build/unsigned.apk build/aligned.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Shorts-Auto-Next-0.1.3-unsigned
+          name: Shorts-Auto-Next-0.1.4-unsigned
           path: build/aligned.apk
-      - name: Create permanent signing key and encrypted recovery backup
+      - name: Restore existing signing key via encrypted one-time exchange
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
+        timeout-minutes: 5
         run: |
           set -euo pipefail
-          if gh release view shorts-auto-next-v0.1.3 >/dev/null 2>&1; then
-            echo "Release already exists; do not generate another signing key."
-            exit 0
-          fi
           umask 077
           mkdir -p build/private
-          trap 'rm -rf build/private' EXIT
-          cat > build/recovery-cert.pem <<'CERT'
-          -----BEGIN CERTIFICATE-----
-          MIIERzCCAq+gAwIBAgIUEf6pZ3KbbC4Y0fA3qsgBoTvmspYwDQYJKoZIhvcNAQEL
-          BQAwMzExMC8GA1UEAwwoU2hvcnRzIEF1dG8gTmV4dCBzaWduaW5nIGJhY2t1cCBy
-          ZWNvdmVyeTAeFw0yNjEyMDUxMTE0NTNaFw0zNjEyMDIxMTE0NTNaMDMxMTAvBgNV
-          BAMMKFNob3J0cyBBdXRvIE5leHQgc2lnbmluZyBiYWNrdXAgcmVjb3ZlcnkwggGi
-          MA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQC4P7o/sAJ4u/7LSSP9eewam7xT
-          V3r/zMFjHLZuHDu3aEX6GETqpAU6cAfVpEP94noB9tmUSaouZ62wLlBCT3hhwDzZ
-          KxGFJCH199xNSagapNHm0oRFtdEJkfsOgLdbItpJkjCsW37l0Kf7Z2PCj+vZ4pOo
-          PEJIUpFz5HwsSt5twtEiG7fJN04hw7bh8i+e7NQJaKWzStASvAmPJe+nDT08Svi/
-          TcVUsAdZYy2jFVfe9WERC8EP+k29eMJMRa1nuOh3Rn4AtRfIo4hqGS3+6Um20c6M
-          squTmGWksc31MPmGvEPXG9fWERZ86ah3u7FVYPFjjGKtLnErPevqJ+F6lRrfstin
-          zEV8EOnES93neIPWRPOkLHiFN/HGmcoU4nz6f/+rAYSrhmoxyOk++U3L75o3hgVe
-          PeTukg+deQ7ys2LuJW6C/2niVYDqypfi+dawc+WtCPRAyRQG2nJbaQ71Wl9Dc+3B
-          FudfZEH/U+PfhtN+hiO+K63wqGvARoeKiXutllMCAwEAAaNTMFEwHQYDVR0OBBYE
-          FFdjpngO28bsgWyyNPjQyIQkOXtJMB8GA1UdIwQYMBaAFFdjpngO28bsgWyyNPjQ
-          yIQkOXtJMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAKjz3xVg
-          0MxZv1Odk6LZFWwJE8ER4D0Tu/o0cLnMTQfJehXVnmbTTrTD0TF+qilmoqR0APNN
-          rJAVZg7dA8RpQvm/qwEAJAtVl23p5jXOMszCKMzHuSvIRLVcPHJzCSkI6u8rJ8Pv
-          h3Rl7GKZkFR74VWooA25Sb4HLwPbkq+Fv1X8hnEwb/HR9rGbBth+pp3niG3eJdzp
-          QtfcilqOXdR/2f5N26gFZGGm+4icvDH5emUcj1YaF7U7UBuRWXMZsV1IbKhrxJPQ
-          Io2LxFaaCrNwet3uzChilhgkbuEelICOeiH+/yxPaDfNao8sEA8SdYExmAZmIp6W
-          Mx7sofAdgkASjUQcXy1eYJudt6r576e2T1BfsZmaGOIJXYjhUfy5j+AH0Q7sCMmO
-          X/azadO0p6TkZ0kjN5ls2cnqggkwsDV+yL0vc2poKwJV71lJz4o1roNjZHu3PmoN
-          ZgoBr1Ntf9+3u85AHBVmfXmlrltGlTmnrPX9aW1rk8OFKytM/llkQ58qbg==
-          -----END CERTIFICATE-----
-          CERT
-          export SIGNING_PASSWORD="$(openssl rand -hex 32)"
+          branch="shorts-signing-exchange-${GITHUB_RUN_ID}"
+          cleanup(){ rm -rf build/private; gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          openssl req -x509 -newkey rsa:3072 -nodes -days 1 -subj "/CN=Shorts signing exchange $GITHUB_RUN_ID" -keyout build/private/ephemeral.pem -out build/ephemeral.crt 2>/dev/null
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" >/dev/null
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/signing-exchange/cert.pem" -f message="Temporary public recovery transport certificate" -f branch="$branch" -f content="$(base64 -w0 build/ephemeral.crt)" >/dev/null
+          for i in $(seq 1 36); do
+            if gh api "repos/$GITHUB_REPOSITORY/contents/signing-exchange/payload.b64?ref=$branch" --jq .content > build/private/payload.txt 2>/dev/null; then
+              base64 -d build/private/payload.txt | base64 -d > build/private/payload.cms
+              break
+            fi
+            sleep 5
+          done
+          test -s build/private/payload.cms
+          openssl cms -decrypt -binary -inform DER -in build/private/payload.cms -inkey build/private/ephemeral.pem -recip build/ephemeral.crt -out build/private/recovery.pem
+          gh release download shorts-auto-next-v0.1.3 --pattern Shorts-Signing-Backup.cms --pattern Shorts-Auto-Next-0.1.3.apk --dir build
+          openssl cms -decrypt -binary -inform DER -in build/Shorts-Signing-Backup.cms -inkey build/private/recovery.pem -out build/private/backup.tar
+          tar -xf build/private/backup.tar -C build/private shorts-signing.p12 password.txt
+          export SIGNING_PASSWORD="$(cat build/private/password.txt)"
           echo "::add-mask::$SIGNING_PASSWORD"
-          printf '%s' "$SIGNING_PASSWORD" > build/private/password.txt
-          keytool -genkeypair -storetype PKCS12 -keystore build/private/shorts-signing.p12 -storepass:env SIGNING_PASSWORD -keypass:env SIGNING_PASSWORD -alias shorts -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Shorts Auto Next"
           bt="$ANDROID_HOME/build-tools/35.0.0"
-          "$bt/apksigner" sign --ks build/private/shorts-signing.p12 --ks-key-alias shorts --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out Shorts-Auto-Next-0.1.3.apk build/aligned.apk
-          "$bt/apksigner" verify --verbose --print-certs Shorts-Auto-Next-0.1.3.apk
-          tar -C build/private -cf build/private/backup.tar shorts-signing.p12 password.txt
-          openssl cms -encrypt -binary -aes256 -in build/private/backup.tar -outform DER -out Shorts-Signing-Backup.cms build/recovery-cert.pem
-          gh release create shorts-auto-next-v0.1.3 Shorts-Auto-Next-0.1.3.apk Shorts-Signing-Backup.cms --target "$GITHUB_SHA" --prerelease --latest=false --title "Shorts Auto Next 0.1.3 (prototype)" --notes "New signing certificate: uninstall 0.1.2 once. Encrypted signing backup is included; recovery private key is held separately. Hardware testing pending."
+          "$bt/apksigner" sign --ks build/private/shorts-signing.p12 --ks-key-alias shorts --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD --out Shorts-Auto-Next-0.1.4.apk build/aligned.apk
+          oldcert=$("$bt/apksigner" verify --print-certs build/Shorts-Auto-Next-0.1.3.apk | grep 'certificate SHA-256 digest:')
+          newcert=$("$bt/apksigner" verify --print-certs Shorts-Auto-Next-0.1.4.apk | grep 'certificate SHA-256 digest:')
+          test "$oldcert" = "$newcert"
+          echo "Original 0.1.3 signing certificate matches."
+          "$bt/apksigner" verify --verbose Shorts-Auto-Next-0.1.4.apk
+          gh release create shorts-auto-next-v0.1.4 Shorts-Auto-Next-0.1.4.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "Shorts Auto Next 0.1.4" --notes "Same certificate as 0.1.3; Android DPAD down via accessibility; manual one-shot test and separated diagnostics. Hardware validation pending."
