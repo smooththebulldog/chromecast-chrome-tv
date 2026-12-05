@@ -1,3 +1,5 @@
-# Chrome TV 1.2.2
-
-Lanceur PIN local et protection globale expérimentale facultative de Chrome. Autoriser manuellement l’accès aux statistiques d’utilisation et l’affichage par-dessus les applications dans Protection globale, puis activer. Service au premier plan transparent, sans accessibilité, sans INTERNET, aucune conservation d’historique. Peut être arrêté par Android ou dans les paramètres, à réactiver après redémarrage. Ne protège pas les paramètres système. Test réel indispensable. APK debug si clé permanente absente.
+# Shorts Auto Next 0.1.0 — prototype Chromecast
+Application indépendante, sans accès Internet ni service d'accessibilité. Elle lit uniquement la session multimédia de YouTube TV via le service d'accès aux notifications autorisé par l'utilisateur. Elle ne lit pas le contenu des notifications.
+Sur TV : autoriser l'accès aux notifications, puis choisir « Activer et ouvrir YouTube », ouvrir un Short. Ne pas utiliser les vidéos ordinaires pendant cette session manuelle (30 min maximum). Désactiver depuis l'application après usage. Les vidéos de plus de 3 min désarment le service.
+Lorsque la session publie une durée, une position et une commande NEXT, l'application tente de passer à la vidéo suivante à la fin ou à la première boucle détectée. Si les données ou commandes manquent, rien n'est envoyé. Cette version ne sait pas certifier que le flux est un Short et n'a pas été testée sur un Chromecast. Une vidéo ordinaire courte pourrait donc être concernée pendant l'activation manuelle. Si le menu Android n'offre pas l'accès aux notifications, la méthode ne fonctionne pas sur cet appareil.
+Compilation via GitHub Actions. APK de test signé par une clé de build non persistante. Aucun secret ni donnée utilisateur dans le dépôt.
