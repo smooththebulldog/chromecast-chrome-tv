@@ -1,0 +1,68 @@
+# Complementary CI only. No signing secrets, release publication or automatic builds.
+version: 2.1
+parameters:
+  run_android:
+    type: boolean
+    default: false
+jobs:
+  android-check:
+    docker:
+      - image: cimg/android:2026.08
+    resource_class: medium
+    parallelism: 1
+    steps:
+      - checkout
+      - run:
+          name: Prepare Java 17 and Android SDK
+          command: |
+            set -euo pipefail
+            if [ ! -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java ]; then
+              sudo apt-get update -qq
+              sudo apt-get install -y openjdk-17-jdk
+            fi
+            echo 'export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64' >> "$BASH_ENV"
+            echo 'export PATH="$JAVA_HOME/bin:$PATH"' >> "$BASH_ENV"
+            source "$BASH_ENV"
+            java -version
+            sdkmanager "platforms;android-35" "build-tools;35.0.0"
+            git ls-files -z '*gradle*' | xargs -0 -r sha256sum > /tmp/gradle-inputs.sha256
+      - restore_cache:
+          keys:
+            - v1-gradle-8.7-{{ checksum "/tmp/gradle-inputs.sha256" }}
+      - run:
+          name: Compile validation APK (not an official update)
+          no_output_timeout: 5m
+          command: |
+            set -euo pipefail
+            mkdir -p /tmp/gradle-dist
+            curl -fsSL --retry 2 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
+            curl -fsSL https://services.gradle.org/distributions/gradle-8.7-bin.zip.sha256 -o /tmp/gradle.sha256
+            printf '%s  /tmp/gradle.zip\n' "$(cat /tmp/gradle.sha256)" | sha256sum -c -
+            unzip -q /tmp/gradle.zip -d /tmp/gradle-dist
+            export PATH="/tmp/gradle-dist/gradle-8.7/bin:$PATH"
+            mkdir -p /tmp/pin-tests
+            javac -d /tmp/pin-tests src/main/java/fr/chrometv/raccourci/PinSecurity.java tests/PinSecurityTest.java src/main/java/fr/chrometv/raccourci/GuardState.java tests/GuardStateTest.java
+            java -cp /tmp/pin-tests fr.chrometv.raccourci.PinSecurityTest
+            java -cp /tmp/pin-tests fr.chrometv.raccourci.GuardStateTest
+            timeout 15m gradle --no-daemon assembleDebug
+      - save_cache:
+          key: v1-gradle-8.7-{{ checksum "/tmp/gradle-inputs.sha256" }}
+          paths:
+            - ~/.gradle/caches/modules-2
+            - ~/.gradle/wrapper/dists
+      - run:
+          name: Collect APK checksum and commit (validation only)
+          command: |
+            set -euo pipefail
+            mkdir -p /tmp/ci-validation
+            cp build/outputs/apk/debug/*.apk /tmp/ci-validation/
+            (cd /tmp/ci-validation && sha256sum *.apk > SHA256SUMS.txt)
+            git rev-parse HEAD > /tmp/ci-validation/commit.txt
+      - store_artifacts:
+          path: /tmp/ci-validation
+          destination: validation-only
+workflows:
+  manual-android:
+    when: << pipeline.parameters.run_android >>
+    jobs:
+      - android-check
